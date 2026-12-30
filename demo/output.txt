@@ -1,0 +1,59 @@
+SYNTHETIC DATA: made-up messages, example DIDs, no signatures, no real transfer.
+
+== Tenant A, part 1. The process is killed after storing settle-2, before acknowledging it.
+accepted   Transfer  transfer-1
+accepted   Authorize authorize-1
+duplicate  Authorize authorize-1  (already accepted, nothing applied)
+rejected   Settle    settle-1
+    settle amount 100.01 is above the original amount 100
+    spec, TAIP-4, Settle, amount: "If specified, this MUST be less than or equal to the amount in the original transaction message."
+(killed)
+
+== Tenant A, part 2. A new process; the sender delivers settle-2 again.
+duplicate  Settle    settle-2  (already accepted, nothing applied)
+rejected   Settle    settle-2
+    this sender already used the id for other content, digest 6cf9e2427476
+    spec, TAIP-2, Messaging Methodology, id: "The message id, MUST be unique to the sender."
+pending    Settle    settle-3
+    no request with id transfer-2 yet
+    own policy, waiting-for-request: A reply to an unknown thread may only be early, so it is stored and judged when the request arrives or when the caller expires it.
+pending    Authorize authorize-2
+    no request with id transfer-2 yet
+    own policy, waiting-for-request: A reply to an unknown thread may only be early, so it is stored and judged when the request arrives or when the caller expires it.
+accepted   Transfer  transfer-2
+  released: accepted   Authorize authorize-2
+  released: rejected   Settle    settle-3
+                settle amount 100, but did:example:beneficiary-vasp authorized 90 in authorize-2
+                spec, TAIP-4, Settle, amount: "If a `Authorize` message was received with an amount specified, then the amount in the `Settle` message MUST match that value."
+rejected   Settle    settle-4
+    settle amount omitted, which means 100 ("If omitted, the full amount from the original transaction message is implied."), but did:example:beneficiary-vasp authorized 90 in authorize-2
+    spec, TAIP-4, Settle, amount: "If a `Authorize` message was received with an amount specified, then the amount in the `Settle` message MUST match that value."
+accepted   Settle    settle-5
+accepted   Transfer  transfer-3
+accepted   Settle    settle-6
+accepted   Authorize authorize-3
+  CONFLICT with settle-6
+    settle amount 100 already accepted, but this message authorizes 70
+    spec, TAIP-4, Settle, amount: "If a `Authorize` message was received with an amount specified, then the amount in the `Settle` message MUST match that value."
+rejected   Authorize authorize-4
+    did:example:stranger is not named in the original request
+    spec, TAIP-4, Security Considerations: "This includes verifying that the sender of a message is part of a transaction flow."
+pending    Settle    settle-7
+    no request with id transfer-404 yet
+    own policy, waiting-for-request: A reply to an unknown thread may only be early, so it is stored and judged when the request arrives or when the caller expires it.
+
+== Tenant A: stop waiting for the request that settle-7 names.
+rejected   Settle    settle-7
+    no request with id transfer-404 arrived in time
+    spec, TAIP-4, Specification: "Authorization messages MUST include the `id` of the original transaction request in the `thid` attribute of the message."
+
+== Tenant B uses the same ids for another transfer.
+accepted   Transfer  transfer-1
+accepted   Settle    settle-2
+
+== Audit log of tenant B, then the last 3 entries of tenant A (times removed).
+{"seq":1,"event":"accepted","messageId":"transfer-1","from":"did:example:originator-vasp","type":"https://tap.rsvp/schema/1.0#Transfer","thread":"transfer-1","digest":"2654e8df94ef9c67dc40d21c8cf017869135d0a4e0c45c1cb4040d0dbf4c5491"}
+{"seq":2,"event":"accepted","messageId":"settle-2","from":"did:example:originator-vasp","type":"https://tap.rsvp/schema/1.0#Settle","thread":"transfer-1","digest":"5f4ff5d949463fd6515507da31449b1f90d3959866823ec241859c461207d995"}
+{"seq":19,"event":"rejected","messageId":"authorize-4","from":"did:example:stranger","type":"https://tap.rsvp/schema/1.0#Authorize","thread":"transfer-3","digest":"4aeecd335e4efa8614477fa37a1e7422b21da221768cf9ae46bfb0c233162118","rule":{"id":"sender-not-in-flow","source":"spec","ref":"TAIP-4, Security Considerations","text":"This includes verifying that the sender of a message is part of a transaction flow."},"detail":"did:example:stranger is not named in the original request"}
+{"seq":20,"event":"pending","messageId":"settle-7","from":"did:example:originator-vasp","type":"https://tap.rsvp/schema/1.0#Settle","thread":"transfer-404","digest":"985dc4f556b6ae101b9c9d5dae00bbb206468ab89bdfeb4c11947b35982971f1","rule":{"id":"waiting-for-request","source":"policy","text":"A reply to an unknown thread may only be early, so it is stored and judged when the request arrives or when the caller expires it."},"detail":"no request with id transfer-404 yet"}
+{"seq":21,"event":"rejected","messageId":"settle-7","from":"did:example:originator-vasp","type":"https://tap.rsvp/schema/1.0#Settle","thread":"transfer-404","digest":"985dc4f556b6ae101b9c9d5dae00bbb206468ab89bdfeb4c11947b35982971f1","rule":{"id":"thread-link","source":"spec","ref":"TAIP-4, Specification","text":"Authorization messages MUST include the `id` of the original transaction request in the `thid` attribute of the message."},"detail":"no request with id transfer-404 arrived in time"}
