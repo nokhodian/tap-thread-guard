@@ -438,6 +438,38 @@ func TestConcurrentDeliveriesApplyOnce(t *testing.T) {
 	}
 	th, _ := tn.Thread("t1")
 	if len(th.Events) != messages+1 {
-		t.Fatalf("%d events, want %d: an update was lost or applied twice", len(th.Events), messages+1)
+		t.Fatalf("%d events, want %d: a repeated delivery was applied twice or not at all", len(th.Events), messages+1)
+	}
+}
+
+// Every message is different and changes the same thread, so an update computed
+// from a stale copy of the thread would erase another one.
+func TestConcurrentUpdatesAreNotLost(t *testing.T) {
+	tn := newTenant(t)
+	process(t, tn, transfer(t, "t1", "100"))
+	const senders, messages = 4, 10
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for s := range senders {
+		raws := make([][]byte, messages)
+		for i := range raws {
+			raws[i] = authorize(t, fmt.Sprintf("a%d-%d", s, i), "t1", "")
+		}
+		wg.Go(func() {
+			<-start
+			for _, raw := range raws {
+				if d, err := tn.Process(raw); err != nil {
+					t.Error(err)
+				} else if d.Outcome != Accepted || d.Duplicate {
+					t.Errorf("%s: %+v", d.MessageID, d)
+				}
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	th, _ := tn.Thread("t1")
+	if want := senders*messages + 1; len(th.Events) != want {
+		t.Fatalf("%d events, want %d: updates were lost", len(th.Events), want)
 	}
 }

@@ -100,6 +100,7 @@ Each tenant has its own bucket. A `Tenant` value can only reach that bucket.
 | Test | Covers |
 |---|---|
 | `TestDuplicateDelivery`, `TestConcurrentDeliveriesApplyOnce` | Repeated delivery, also from 4 goroutines at once |
+| `TestConcurrentUpdatesAreNotLost` | 40 different messages on one thread from 4 goroutines at once: every update must survive |
 | `TestSameIDWithOtherContentIsNotADuplicate` | A reused id |
 | `TestEveryArrivalOrder` | All 6 orders of `Transfer`, `Authorize`, `Settle`, for a right, a wrong and an omitted amount |
 | `TestCrashBetweenCommitAndAck`, `TestCrashBeforeCommitLeavesNothing`, `TestCrashWhileReleasingPendingReplies` | A child process that is really killed at that point, then the store reopened |
@@ -122,7 +123,7 @@ The messages, the identities, the transfers and the delivery. A line of output s
 - **`expiry` in the body** of a `Transfer` or `Authorize`, and `settlementAddress` checks.
 - **Different assets.** An `Authorize` can name another `settlementAsset`. Amounts are still compared as plain numbers, as TAIP-4 gives no conversion.
 - **Reversals.** A `Revert` is recorded, but the `Settle` that follows is checked like any other.
-- **A `Transfer` without an amount.** TAIP-3 allows it for NFTs. There is then no original amount to compare with.
+- **A `Transfer` without an amount.** TAIP-3 allows it for NFTs and requires an amount for fungible tokens. The guard does not check which kind the asset is, so it accepts both. There is then no original amount to compare with.
 - **Power loss.** The tests kill the process, not the machine.
 - **Scale and data protection.** One file, one process, one writer. Waiting replies are stored unencrypted, their number is not limited, and the audit log is not tamper-evident.
 
